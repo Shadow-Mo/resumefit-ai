@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ResumeFit AI
 
-## Getting Started
+Score a resume against a job description with AI. Paste a JD on the left, paste or upload a resume (PDF/DOCX) on the right, and get per-category scores — skills, qualifications, certifications, experience, role fit — plus actionable insights.
 
-First, run the development server:
+## Stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- **Next.js 16** (App Router) — frontend + backend API routes, no database
+- **shadcn/ui + Tailwind CSS** — UI components
+- **pdf-parse** / **mammoth** — server-side PDF and DOCX text extraction
+- **Google Gemini** (`@google/genai`) — evaluation via structured JSON output
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Getting started
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Install dependencies:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+   ```bash
+   npm install
+   ```
 
-## Learn More
+2. Get a free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey) and put it in `.env.local`:
 
-To learn more about Next.js, take a look at the following resources:
+   ```
+   GEMINI_API_KEY=your-key-here
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+3. Run the dev server:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+   ```bash
+   npm run dev
+   ```
 
-## Deploy on Vercel
+   Open [http://localhost:3000](http://localhost:3000).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## How it works
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Uploading a file shows an instant client-side preview (PDF in an iframe; DOCX shows a file card since browsers can't render it inline). No server call happens until you click **Evaluate**.
+- **`POST /api/extract`** — accepts a PDF or DOCX upload (max 5 MB), validates magic bytes, extracts text server-side. Scanned (image-only) PDFs are rejected with a 422 since they have no text layer; OCR is not supported. Called automatically by Evaluate when a file was uploaded.
+- **`POST /api/evaluate`** — takes `{ jobDescription, resumeText, technique? }`, calls Gemini (`gemini-flash-lite-latest` by default, override with `GEMINI_MODEL`) with a recruiter-style system prompt and a strict response schema, and returns scores (0–100) for skills, qualifications, certifications, experience, and role fit, plus an overall score, verdict, insights, and red flags.
+- Results open in a dialog; closing it (or the Reset button) clears everything for the next run.
+
+## Experimenting with prompts
+
+Prompt techniques live in [src/lib/prompts.ts](src/lib/prompts.ts) as a registry. Add a new `PromptTechnique` entry (few-shot, chain-of-thought, etc.), then select it per request with `{ "technique": "<id>" }` in the `/api/evaluate` body or globally via the `PROMPT_TECHNIQUE` env var. The response JSON shape is enforced by the schema in `gemini.ts`, so techniques only change the reasoning approach — making A/B comparisons fair.
+
+Nothing is stored — documents are processed in memory per request.

@@ -1,65 +1,177 @@
-import Image from "next/image";
+"use client";
+
+import { useState } from "react";
+import {
+  Briefcase,
+  LoaderCircle,
+  ScanSearch,
+  Sparkles,
+  TriangleAlert,
+} from "lucide-react";
+import { ResumePanel } from "@/components/resume-panel";
+import { ResultsDialog } from "@/components/results-dialog";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import type {
+  EvaluationResult,
+  ExtractResponse,
+  ResumeInput,
+} from "@/lib/types";
+
+const MIN_INPUT_CHARS = 50; // keep in sync with /api/evaluate
 
 export default function Home() {
+  const [jd, setJd] = useState("");
+  const [resume, setResume] = useState<ResumeInput | null>(null);
+  const [evaluating, setEvaluating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<EvaluationResult | null>(null);
+  // Bumping the key remounts ResumePanel, clearing its internal state on reset.
+  const [panelKey, setPanelKey] = useState(0);
+
+  const canEvaluate =
+    jd.trim().length >= MIN_INPUT_CHARS &&
+    resume !== null &&
+    (resume.kind === "file" || resume.text.trim().length >= MIN_INPUT_CHARS);
+
+  async function handleEvaluate() {
+    if (!resume) return;
+    setEvaluating(true);
+    setError(null);
+    try {
+      let resumeText: string;
+      if (resume.kind === "file") {
+        const formData = new FormData();
+        formData.append("file", resume.file);
+        const res = await fetch("/api/extract", {
+          method: "POST",
+          body: formData,
+        });
+        const json = (await res.json()) as ExtractResponse & {
+          error?: string;
+        };
+        if (!res.ok) {
+          setError(json.error ?? "Failed to read the uploaded file.");
+          return;
+        }
+        resumeText = json.text;
+      } else {
+        resumeText = resume.text;
+      }
+
+      const res = await fetch("/api/evaluate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobDescription: jd, resumeText }),
+      });
+      const json = (await res.json()) as EvaluationResult & { error?: string };
+      if (!res.ok) {
+        setError(json.error ?? "Evaluation failed. Try again.");
+        return;
+      }
+      setResult(json);
+    } catch {
+      setError("Could not reach the server. Try again.");
+    } finally {
+      setEvaluating(false);
+    }
+  }
+
+  function handleReset() {
+    setResult(null);
+    setError(null);
+    setJd("");
+    setResume(null);
+    setPanelKey((k) => k + 1);
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="flex h-dvh flex-col overflow-hidden bg-muted/30">
+      <header className="shrink-0 border-b bg-background">
+        <div className="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-3">
+          <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <ScanSearch className="size-5" />
+          </div>
+          <div>
+            <h1 className="text-lg leading-tight font-semibold">
+              ResumeFit AI
+            </h1>
+            <p className="text-xs text-muted-foreground">
+              Score a resume against a job description with AI
+            </p>
+          </div>
+          <div className="ml-auto flex items-center gap-3">
+            {!canEvaluate && !evaluating && (
+              <p className="hidden text-xs text-muted-foreground md:block">
+                Add a job description (≥{MIN_INPUT_CHARS} chars) and a resume
+              </p>
+            )}
+            <Button
+              disabled={!canEvaluate || evaluating}
+              onClick={handleEvaluate}
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+              {evaluating ? (
+                <>
+                  <LoaderCircle className="animate-spin" />
+                  Evaluating…
+                </>
+              ) : (
+                <>
+                  <Sparkles />
+                  Evaluate Resume
+                </>
+              )}
+            </Button>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      </header>
+
+      <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-4">
+        {error && (
+          <Alert variant="destructive" className="shrink-0">
+            <TriangleAlert />
+            <AlertTitle>Evaluation failed</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+
+        <div className="grid min-h-0 flex-1 grid-rows-2 gap-4 lg:grid-cols-2 lg:grid-rows-1">
+          <Card className="flex min-h-0 flex-col">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Briefcase className="size-4 text-muted-foreground" />
+                Job Description
+              </CardTitle>
+              <CardDescription>
+                Paste the job description you want to match against.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex min-h-0 flex-1 flex-col">
+              <Textarea
+                value={jd}
+                onChange={(e) => setJd(e.target.value)}
+                placeholder="Paste the full job description here — role, responsibilities, required skills, qualifications…"
+                className="min-h-0 flex-1 resize-none field-sizing-fixed"
+              />
+              <p className="mt-1.5 shrink-0 text-xs text-muted-foreground">
+                {jd.trim().length.toLocaleString()} characters
+              </p>
+            </CardContent>
+          </Card>
+
+          <ResumePanel key={panelKey} onResumeChange={setResume} />
         </div>
       </main>
+
+      <ResultsDialog result={result} onReset={handleReset} />
     </div>
   );
 }
