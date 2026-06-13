@@ -2,9 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
-  // pdf-parse (pdfjs) and mammoth rely on Node APIs that break when bundled;
-  // load them from node_modules at runtime instead.
-  serverExternalPackages: ["pdf-parse", "mammoth"],
+  // unpdf (serverless PDF.js) and mammoth ship their own runtime assets;
+  // load them from node_modules at runtime instead of bundling them.
+  serverExternalPackages: ["unpdf", "mammoth"],
 };
 
 export default nextConfig;

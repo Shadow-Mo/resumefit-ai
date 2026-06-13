@@ -6,7 +6,7 @@ Score a resume against a job description with AI. Paste a JD on the left, paste 
 
 - **Next.js 16** (App Router) — frontend + backend API routes, no database
 - **shadcn/ui + Tailwind CSS** — UI components
-- **pdf-parse** / **mammoth** — server-side PDF and DOCX text extraction
+- **unpdf** / **mammoth** — server-side PDF and DOCX text extraction (unpdf ships a serverless-safe PDF.js build that runs on Vercel functions)
 - **Google Gemini** (`@google/genai`) — evaluation via structured JSON output
 
 ## Getting started

@@ -1,5 +1,5 @@
 import mammoth from "mammoth";
-import { PDFParse } from "pdf-parse";
+import { extractText } from "unpdf";
 
 /**
  * A digital (text-based) resume page yields thousands of characters;
@@ -29,25 +29,31 @@ function normalizeText(raw: string): string {
 export async function extractPdfText(
   buffer: Buffer
 ): Promise<{ text: string; pageCount: number }> {
-  const parser = new PDFParse({ data: buffer });
+  let extracted: string;
+  let pageCount: number;
   try {
-    const result = await parser.getText();
-    const text = normalizeText(result.text);
-    if (text.length < MIN_EXTRACTABLE_CHARS) {
-      throw new ExtractionError(
-        "This PDF appears to be scanned or image-based — no selectable text could be extracted. Please upload a text-based PDF or DOCX, or paste the resume text instead."
-      );
-    }
-    return { text, pageCount: result.total };
-  } catch (err) {
-    if (err instanceof ExtractionError) throw err;
+    // unpdf uses a serverless-safe PDF.js build (no canvas, no DOM globals),
+    // so this works on Vercel functions where pdf-parse crashed. A fresh
+    // Uint8Array copy avoids handing PDF.js Node's shared Buffer pool.
+    const result = await extractText(new Uint8Array(buffer), {
+      mergePages: true,
+    });
+    extracted = result.text;
+    pageCount = result.totalPages;
+  } catch {
     throw new ExtractionError(
       "Could not read this PDF. The file may be corrupted or password-protected.",
       422
     );
-  } finally {
-    await parser.destroy();
   }
+
+  const text = normalizeText(extracted);
+  if (text.length < MIN_EXTRACTABLE_CHARS) {
+    throw new ExtractionError(
+      "This PDF appears to be scanned or image-based — no selectable text could be extracted. Please upload a text-based PDF or DOCX, or paste the resume text instead."
+    );
+  }
+  return { text, pageCount };
 }
 
 export async function extractDocxText(buffer: Buffer): Promise<{ text: string }> {
